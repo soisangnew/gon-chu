@@ -1,0 +1,13 @@
+{
+  "name": "gon-chu",
+  "version": "1.0.0",
+  "description": "Bộ tiện ích tiếng Việt, phụ đề và dữ liệu chạy ngoại tuyến.",
+  "private": true,
+  "license": "MIT",
+  "main": "src/tools.js",
+  "scripts": {
+    "test": "node --test",
+    "build": "node build.js"
+  },
+  "engines": {"node": ">=20"}
+}

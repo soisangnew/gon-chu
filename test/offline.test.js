@@ -1,0 +1,77 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const {execFileSync} = require("node:child_process");
+const base = path.join(__dirname, "..");
+
+function start(html) {
+  class Element {
+    constructor(tagName) {
+      this.tagName = tagName;
+      this.children = [];
+      this.value = "";
+      this.classList = {toggle() {}};
+    }
+    get childElementCount() {return this.children.length;}
+    setAttribute(k, v) { this[k] = v; }
+    addEventListener(name, cb) {this["on" + name] = cb;}
+    append(el) {this.children.push(el);}
+    replaceChildren() {this.children = [];}
+    querySelectorAll(tag) {return this.children.filter(x => x.tagName === tag);}
+    focus() {}
+  }
+  const els = {};
+  for (const m of html.matchAll(/<(\w+)[^>]*\sid="([^"]+)"/g)) els[m[2]] = new Element(m[1]);
+  const document = {
+    getElementById: id => els[id],
+    createElement: tag => new Element(tag),
+    addEventListener() {}
+  };
+  const context = vm.createContext({
+    document, location: {hash: ""}, Option: class {}, Blob, TextDecoder, clearTimeout, setTimeout
+  });
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.equal(scripts.length, 3);
+  for (const code of scripts) vm.runInContext(code[1], context, {timeout: 3000});
+  return els;
+}
+
+test("Standalone build runs offline on the test DOM", async () => {
+  execFileSync(process.execPath, [path.join(base, "build.js")]);
+  const html = fs.readFileSync(path.join(base, "dist/Gon-Chu.html"), "utf8");
+  assert.doesNotMatch(html, /<script src|<link rel="stylesheet"/);
+  const ui = start(html);
+  assert.equal(ui.tools.querySelectorAll("button").length, 34);
+  assert.equal(ui.copy.disabled, true);
+  ui.sample.onclick();
+  assert.ok(ui.result.value.startsWith("Hôm nay trời đẹp"));
+  ui.query.value = "bo dau";
+  ui.query.oninput();
+  const matches = ui.tools.querySelectorAll("button");
+  assert.equal(matches.length, 1);
+  matches[0].onclick();
+  assert.ok(ui.result.value.includes("Hom nay"));
+  const original = ui.source.value;
+  ui.reuse.onclick();
+  assert.notEqual(ui.source.value, original);
+  ui.undo.onclick();
+  assert.equal(ui.source.value, original);
+  ui.mobile.value = "csv-json";
+  ui.mobile.onchange();
+  assert.ok(ui.status.textContent.length > 0);
+  assert.equal(ui.result.value, "");
+  assert.ok(ui.download.disabled);
+  ui.sample.onclick();
+  assert.equal(JSON.parse(ui.result.value)[1]["tên"], "Bưởi");
+  await ui.file.onchange({target:{files:[new Blob(["x\n1"])]}});
+  assert.equal(JSON.parse(ui.result.value)[0].x, "1");
+  await ui.file.onchange({target:{files:[new Blob([new Uint8Array([255])])]}});
+  assert.match(ui.status.textContent, /UTF-8/);
+  assert.equal(ui.source.value, "x\n1");
+  ui.clear.onclick();
+  assert.equal(ui.source.value, "");
+  assert.equal(ui.result.value, "");
+});

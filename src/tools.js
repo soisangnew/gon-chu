@@ -1,0 +1,110 @@
+(function (root, build) {
+  if (typeof module !== "undefined" && module.exports) module.exports = build(require("./formats.js"));
+  else root.GonChu = build(root.GonChuFormats);
+})(globalThis, function (fmt) {
+  "use strict";
+  const groups = ["Làm sạch", "Tiếng Việt", "Dòng chữ", "Phụ đề", "Dữ liệu"];
+  const examples = {
+    intro: "  Hôm nay   trời   đẹp ,  mình đi dạo nhé !\n\n  Cà phê  sữa đá   ở   Sài Gòn .  \n  Một buổi sáng   thật nhẹ nhàng . ",
+    vi: "Đà Nẵng & Hội An • Mùa hè 2026\nĐường đến bán đảo Sơn Trà",
+    lines: "Cam\nTáo\nBưởi\nTáo\nDâu\nCam",
+    numbered: "1. Xem bản nháp\n2. Sửa tiêu đề\n3. Gửi bài viết",
+    subs: "7\n00:00:01,000 --> 00:00:03,500\nMột ngày ở Huế\n\n9\n00:00:04,000 --> 00:00:06,500\nSông Hương đón nắng sớm.",
+    vtt: "WEBVTT\n\n00:01.000 --> 00:03.000\nXin chào Huế!\n\n00:04.000 --> 00:06.500\nBắt đầu chuyến đi nhé.",
+    csv: 'tên,số lượng,ghi chú\nCam,4,"ngọt, mọng nước"\nBưởi,2,quả nhỏ',
+    json: '[{"tên":"Cam","số lượng":4},{"tên":"Bưởi","số lượng":2}]',
+    contact: "Liên hệ hello@example.org hoặc team@example.org.\nĐọc thêm tại https://example.org/bai-viet và https://example.org/faq."
+  };
+  const fold = s => s.normalize("NFD").replace(/[\u0300\u0301\u0302\u0303\u0306\u0309\u031b\u0323]/g, "")
+    .replace(/đ/g, "d").replace(/Đ/g, "D").normalize("NFC");
+  const lower = s => s.toLocaleLowerCase("vi");
+  const upper = s => s.toLocaleUpperCase("vi");
+  const rows = s => s.split("\n");
+  const each = fn => s => rows(s).map(fn).join("\n");
+  const distinct = a => [...new Set(a)];
+  const collator = new Intl.Collator("vi", {numeric: true});
+  function json(s) {
+    try { return JSON.parse(s); }
+    catch { throw new Error("JSON chưa hợp lệ. Kiểm tra dấu phẩy, dấu ngoặc và dấu nháy kép."); }
+  }
+  const tools = [];
+  function add(group, id, name, desc, run, sample, ext = "txt") {
+    tools.push({group: groups[group], id, name, desc, run, example: examples[sample || ["intro", "vi", "lines", "subs", "json"][group]], ext});
+  }
+
+  add(0, "space", "Dọn khoảng trắng", "Xóa khoảng trắng thừa ở đầu, cuối và giữa các từ. Giữ nguyên ngắt dòng.",
+    each(l => l.trim().replace(/[^\S\r\n]+/gu, " ")));
+  add(0, "trim", "Cắt mép từng dòng", "Chỉ xóa khoảng trắng ở đầu và cuối mỗi dòng.", each(l => l.trim()));
+  add(0, "blank", "Bỏ dòng trống", "Loại các dòng không có nội dung.", s => rows(s).filter(l => l.trim()).join("\n"));
+  add(0, "punct", "Sửa khoảng cách dấu câu", "Bỏ khoảng trắng trước dấu câu và thêm khoảng cách trước chữ tiếp theo.",
+    s => s.replace(/[ \t]+([,.;:!?…])/g, "$1").replace(/([,;!?…])(?=\p{L})/gu, "$1 "));
+  add(0, "join", "Nối dòng trong đoạn", "Nối các dòng bị ngắt khi sao chép. Dòng trắng vẫn ngăn cách các đoạn.",
+    s => s.trim().split(/\n(?:[ \t]*\n)+/).map(p => p.trim().replace(/[ \t]*\n[ \t]*/g, " ")).join("\n\n"));
+  add(0, "invisible", "Xóa ký tự ẩn", "Bỏ dấu cách độ rộng bằng 0, BOM, dấu nối mềm và ký tự ngăn ngắt từ.",
+    s => s.replace(/[\u200B\u2060\uFEFF\u00AD]/g, ""));
+  add(0, "nfc", "Chuẩn hóa Unicode", "Ghép ký tự và dấu thanh về dạng NFC để tìm kiếm, đối chiếu.", s => s.normalize("NFC"));
+
+  add(1, "ascii-vi", "Bỏ dấu tiếng Việt", "Giữ chữ hoa, chữ thường và chuyển đ, Đ thành d, D.", fold);
+  add(1, "slug", "Tạo đường dẫn ngắn", "Chuyển mỗi dòng thành một slug chữ thường, không dấu, ngăn bằng dấu gạch ngang.",
+    each(l => lower(fold(l)).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")));
+  add(1, "upper", "Viết hoa toàn bộ", "Chuyển mọi chữ cái thành chữ hoa.", upper);
+  add(1, "lower", "Viết thường toàn bộ", "Chuyển mọi chữ cái thành chữ thường.", lower);
+  add(1, "title", "Viết hoa đầu từ", "Đưa về chữ thường rồi viết hoa chữ đầu mỗi từ.",
+    s => lower(s).replace(/(^|[^\p{L}\p{M}\p{N}])(\p{L})/gu, (_, sep, c) => sep + upper(c)));
+  add(1, "sentence", "Viết hoa đầu câu", "Viết hoa sau dấu kết câu hoặc đầu dòng. Giữ nguyên các chữ còn lại.",
+    s => s.replace(/(^|[.!?…\n])([ \t“"'(]*)(\p{L})/gu, (_, lead, space, c) => lead + space + upper(c)));
+  add(1, "filename", "Làm sạch tên tệp", "Thay ký tự cấm trên Windows và tránh tên thiết bị dành riêng. Mỗi dòng một tên.",
+    each(l => {
+      let out = l.replace(/[<>:"/\\|?*\x00-\x1f]+/g, "-").trim().replace(/[. ]+$/, "");
+      if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(out)) out = "_" + out;
+      return out || (l ? "_" : "");
+    }));
+
+  add(2, "unique", "Lọc dòng trùng", "Giữ lần xuất hiện đầu của từng dòng. Có phân biệt hoa thường.",
+    s => distinct(rows(s)).join("\n"));
+  add(2, "sort", "Sắp xếp A đến Z", "Sắp xếp theo bảng chữ cái tiếng Việt và thứ tự số.", s => rows(s).sort(collator.compare).join("\n"));
+  add(2, "reverse", "Đảo thứ tự dòng", "Đưa dòng cuối lên đầu mà không đảo chữ.", s => rows(s).reverse().join("\n"));
+  add(2, "number", "Đánh số dòng", "Đánh số liên tục từ 1 và bỏ qua dòng trắng.", s => {
+    let n = 0;
+    return rows(s).map(l => l.trim() ? (++n) + ". " + l : "").join("\n");
+  });
+  add(2, "unlist", "Bỏ ký hiệu danh sách", "Bỏ số thứ tự, chấm tròn và dấu gạch đầu dòng.",
+    each(l => l.replace(/^\s*(?:[-*•–]|\d+[.)])\s+/u, "")), "numbered");
+  add(2, "freq", "Đếm tần suất dòng", "Đếm dòng không trống và xếp từ nhiều đến ít sau khi cắt mép.", s => {
+    const counts = new Map();
+    for (const value of rows(s).map(l => l.trim()).filter(Boolean)) counts.set(value, (counts.get(value) || 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1]).map(([v, n]) => n + " × " + v).join("\n");
+  });
+  add(2, "bullets", "Tạo danh sách Markdown", "Đặt dấu gạch trước mỗi dòng có nội dung.", each(l => l.trim() ? "- " + l.trim() : ""), "lines", "md");
+
+  const sub = (type, delay = 0) => s => fmt.convertSubs(s, type, delay);
+  add(3, "transcript", "Tách lời thoại", "Tách lời thoại từ SRT hoặc VTT, bỏ số và thời gian.", sub("txt"));
+  add(3, "to-vtt", "Chuyển SRT sang VTT", "Xuất WebVTT cơ bản từ phụ đề SRT.", sub("vtt"), "subs", "vtt");
+  add(3, "to-srt", "Chuyển VTT sang SRT", "Chuyển nội dung và thời gian sang SRT, bỏ định vị và kiểu WebVTT.", sub("srt"), "vtt", "srt");
+  add(3, "delay", "Hiện muộn 0,5 giây", "Cộng 500 ms cho mỗi mốc thời gian, xuất SRT.", sub("srt", 500), "subs", "srt");
+  add(3, "advance", "Hiện sớm 0,5 giây", "Trừ 500 ms, không cho thời gian âm. Giữ mỗi câu tối thiểu 1 ms.", sub("srt", -500), "subs", "srt");
+  add(3, "renumber", "Đánh lại số phụ đề", "Đánh số các câu từ 1 theo thứ tự đầu vào. Xuất SRT cơ bản.", sub("srt"), "subs", "srt");
+
+  add(4, "pretty", "Định dạng JSON", "Căn lề bằng hai dấu cách cho mỗi cấp.", s => JSON.stringify(json(s), null, 2), "json", "json");
+  add(4, "compact", "Thu gọn JSON", "Đưa JSON hợp lệ về một dòng duy nhất.", s => JSON.stringify(json(s)), "json", "json");
+  add(4, "csv-json", "Chuyển CSV sang JSON", "Dùng dòng đầu làm tiêu đề cột, giữ giá trị từng ô dưới dạng chuỗi.", s => JSON.stringify(fmt.readCsv(s), null, 2), "csv", "json");
+  add(4, "json-csv", "Chuyển JSON sang CSV", "Tạo bảng từ một mảng đối tượng. Thêm nháy đơn trước chuỗi dễ bị hiểu là công thức.",
+    s => fmt.writeCsv(json(s)), "json", "csv");
+  add(4, "urls", "Lọc liên kết", "Tìm liên kết HTTP và HTTPS không trùng nhau, theo thứ tự xuất hiện.",
+    s => distinct((s.match(/https?:\/\/[^\s<>"']+/gi) || []).map(x => x.replace(/[,.!?;:]+$/g, ""))).join("\n"), "contact");
+  add(4, "emails", "Lọc địa chỉ email", "Tìm địa chỉ dạng thông dụng và bỏ bản trùng khớp.",
+    s => distinct(s.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi) || []).join("\n"), "contact");
+  add(4, "stats", "Thống kê văn bản", "Đếm ký tự hiển thị, từ tách theo khoảng trắng, dòng và đoạn.", s => {
+    let size = 0;
+    for (const _ of new Intl.Segmenter("vi").segment(s)) size++;
+    return ["Ký tự  " + size, "Từ  " + (s.match(/\S+/gu) || []).length, "Dòng  " + (s ? rows(s).length : 0),
+      "Đoạn  " + (s.trim() ? s.trim().split(/\n(?:[ \t]*\n)+/).length : 0)].join("\n");
+  }, "intro");
+
+  function run(id, input) {
+    const tool = tools.find(t => t.id === id);
+    if (!tool) throw new Error("Không tìm thấy công cụ " + id + ".");
+    return tool.run(String(input).replace(/\r\n?/g, "\n"));
+  }
+  return {tools, run, groups, fold};
+});
