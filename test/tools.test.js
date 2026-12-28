@@ -78,6 +78,16 @@ test("Offsets at a minute boundary and at zero", () => {
   assert.match(run("delay", srt.replace("02,800","59,900")), /00:01:00,400/);
   assert.match(run("advance","1\n00:00:00,000 --> 00:00:00,250\nHi"), /00:00:00,000 --> 00:00:00,001/);
 });
+test("A missing cue separator cannot silently swallow the next timecode", () => {
+  assert.throws(() => run("transcript", srt + "\n" + srt), /dòng trống/);
+  assert.equal(run("transcript", srt + "\n\n" + srt), "Huế\nTháng ba\nHuế\nTháng ba");
+  assert.equal(run("transcript", srt + "\nA --> B"), "Huế\nTháng ba\nA --> B");
+});
+test("Wide sparse JSON data fails before the rectangular CSV is allocated", () => {
+  const sparse = Array.from({length: 1500}, (_, i) => ({["key"+i]: i}));
+  assert.throws(() => fmt.writeCsv(sparse), /2 triệu ô/);
+  assert.equal(fmt.writeCsv(sparse.slice(0, 2)), "key0,key1\r\n0,\r\n,1");
+});
 test("CLI reads UTF-8 from stdin and exits on malformed input", () => {
   function cli(id, input) {
     return spawnSync(process.execPath, [path.join(__dirname, "../cli.js"),id], {input, encoding:"utf8"});

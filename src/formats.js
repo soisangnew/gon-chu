@@ -54,6 +54,9 @@
       throw new Error("Cần mảng JSON có ít nhất một đối tượng.");
     const headers = [...new Set(rows.flatMap(Object.keys))];
     if (!headers.length || headers.some(k => !k.trim())) throw new Error("Thiếu tên cột.");
+    // A very sparse array of objects can expand into a huge rectangular table.
+    if (rows.length * headers.length > 2_000_000)
+      throw new Error("Bảng CSV vượt 2 triệu ô. Hãy chia nhỏ dữ liệu hoặc giảm số cột.");
     function quote(value) {
       let s = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
       // Avoid interpreting untrusted spreadsheet cells as formulas.
@@ -92,6 +95,9 @@
       const match = line.exec((lines.shift() || "").trim());
       if (!match || !lines.join("").trim())
         throw new Error("Kiểm tra nội dung và thời gian ở khối phụ đề " + (i + 1) + ".");
+      // A second timing line must not silently become dialogue.
+      if (lines.some(part => line.test(part.trim())))
+        throw new Error("Có hai mốc thời gian trong khối " + (i + 1) + ". Thêm một dòng trống giữa hai câu phụ đề.");
       const start = toMs(match[1]), end = toMs(match[2]);
       if (end <= start) throw new Error("Thời gian kết thúc phải sau thời gian bắt đầu ở khối " + (i + 1) + ".");
       cues.push({ start, end, text: lines.join("\n") });

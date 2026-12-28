@@ -2,6 +2,15 @@
 
 34 tiện ích xử lý văn bản tiếng Việt, phụ đề và dữ liệu. Chạy ngoại tuyến trong trình duyệt hoặc dùng từ dòng lệnh với Node.js 20 trở lên. Mã nguồn được phát hành theo [giấy phép MIT](LICENSE).
 
+**[Tải Gọn Chữ dạng một tệp HTML](https://github.com/soisangnew/gon-chu/releases/latest/download/Gon-Chu.html)** · [Hướng dẫn đóng góp](CONTRIBUTING.md) · [Mã nguồn ban đầu](https://github.com/hoangbaoanh0355-svg/gon-chu)
+
+Gọn Chữ is an offline toolkit for Vietnamese text, subtitles, CSV and JSON. Download the HTML file, open it in a modern browser and select **Dùng mẫu** to try an example. All processing stays on your device. No sign-in or installation is required.
+
+## Phiên bản 1.0.1
+
+- Nhận biết hai câu phụ đề thiếu dòng ngăn cách để tránh lẫn thời gian vào lời thoại.
+- Cảnh báo trước khi chuyển JSON thành bảng CSV lớn hơn 2 triệu ô, kể cả khi dữ liệu đầu vào rất nhỏ.
+
 ## Dùng ngay
 
 1. Tải mã nguồn, giải nén rồi mở `index.html` trong trình duyệt hiện đại. Giữ các tệp ở đúng vị trí sau khi giải nén.
