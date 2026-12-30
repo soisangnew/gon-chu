@@ -10,6 +10,7 @@
     lines: "Cam\nTáo\nBưởi\nTáo\nDâu\nCam",
     numbered: "1. Xem bản nháp\n2. Sửa tiêu đề\n3. Gửi bài viết",
     subs: "7\n00:00:01,000 --> 00:00:03,500\nMột ngày ở Huế\n\n9\n00:00:04,000 --> 00:00:06,500\nSông Hương đón nắng sớm.",
+    timing: "1\n00:00:03,000 --> 00:00:05,000\nỞ bến đò.\n\n2\n00:00:01,000 --> 00:00:03,250\nHẹn gặp nhau ở đâu?",
     vtt: "WEBVTT\n\n00:01.000 --> 00:03.000\nXin chào Huế!\n\n00:04.000 --> 00:06.500\nBắt đầu chuyến đi nhé.",
     csv: 'tên,số lượng,ghi chú\nCam,4,"ngọt, mọng nước"\nBưởi,2,quả nhỏ',
     json: '[{"tên":"Cam","số lượng":4},{"tên":"Bưởi","số lượng":2}]',
@@ -79,6 +80,9 @@
 
   const sub = (type, delay = 0) => s => fmt.convertSubs(s, type, delay);
   add(3, "transcript", "Tách lời thoại", "Tách lời thoại từ SRT hoặc VTT, bỏ số và thời gian.", sub("txt"));
+  add(3, "check-subs", "Kiểm tra thời gian phụ đề", "Tìm mốc bắt đầu lùi và câu chồng thời gian. Số câu tính theo vị trí trong tệp gốc, từ 1.", fmt.checkSubs, "timing");
+  add(3, "sort-subs", "Sắp xếp phụ đề", "Xếp theo thời gian bắt đầu và đánh số lại từ 1. Giữ nguyên thời gian từng câu. Xuất SRT.", sub("sorted-srt"), "timing", "srt");
+  add(3, "subs-csv", "Xuất phụ đề sang CSV", "Mỗi câu một hàng, gồm số thứ tự, mốc bắt đầu, kết thúc, thời lượng (ms) và lời thoại.", fmt.subsCsv, "subs", "csv");
   add(3, "to-vtt", "Chuyển SRT sang VTT", "Xuất WebVTT cơ bản từ phụ đề SRT.", sub("vtt"), "subs", "vtt");
   add(3, "to-srt", "Chuyển VTT sang SRT", "Chuyển nội dung và thời gian sang SRT, bỏ định vị và kiểu WebVTT.", sub("srt"), "vtt", "srt");
   add(3, "delay", "Hiện muộn 0,5 giây", "Cộng 500 ms cho mỗi mốc thời gian, xuất SRT.", sub("srt", 500), "subs", "srt");

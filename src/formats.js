@@ -105,9 +105,43 @@
     if (!cues.length) throw new Error("Chưa tìm thấy câu phụ đề.");
     return cues;
   }
+  const byStart = (a, b) => a.start - b.start;
+
+  function checkSubs(text) {
+    const cues = readSubs(text);
+    const order = [], overlaps = [];
+    // Keep the original position even when SRT numbers are missing or repeated.
+    const timeline = cues.map(({start, end}, i) => {
+      if (i && start < cues[i - 1].start)
+        order.push("Câu " + (i + 1) + " (" + stamp(start, true) + ") bắt đầu trước câu " + i + ".");
+      return {start, end, number: i + 1};
+    }).sort(byStart);
+
+    // The interval ending latest can span several shorter, non-adjacent cues.
+    let active = null;
+    for (const cue of timeline) {
+      if (active && cue.start < active.end) {
+        const ms = Math.min(active.end, cue.end) - cue.start;
+        overlaps.push("Câu " + cue.number + " (" + stamp(cue.start, true) + ") chồng " +
+          ms + " ms với câu " + active.number + ".");
+      }
+      if (!active || cue.end > active.end) active = cue;
+    }
+    return ["Tổng số câu  " + cues.length, "Mốc bắt đầu lùi  " + order.length,
+      "Câu chồng thời gian  " + overlaps.length, ...order, ...overlaps].join("\n");
+  }
+
+  function subsCsv(text) {
+    return writeCsv(readSubs(text).map((cue, i) => ({
+      "STT": i + 1, "Bắt đầu (ms)": cue.start, "Kết thúc (ms)": cue.end,
+      "Thời lượng (ms)": cue.end - cue.start, "Lời thoại": cue.text
+    })));
+  }
+
   function convertSubs(text, kind, offset = 0) {
     const cues = readSubs(text);
     if (kind === "txt") return cues.map(c => c.text.replace(/<\/?(?:b|i|u|font|v|c|lang|ruby|rt)(?:[ .][^>]*)?>/gi, "")).join("\n");
+    if (kind === "sorted-srt") cues.sort(byStart);
     const vtt = kind === "vtt";
     return (vtt ? "WEBVTT\n\n" : "") + cues.map((cue, i) => {
       const start = Math.max(0, cue.start + offset);
@@ -115,5 +149,5 @@
       return (vtt ? "" : (i + 1) + "\n") + stamp(start, vtt) + " --> " + stamp(end, vtt) + "\n" + cue.text;
     }).join("\n\n") + "\n";
   }
-  return {readCsv, writeCsv, readSubs, convertSubs};
+  return {readCsv, writeCsv, readSubs, convertSubs, checkSubs, subsCsv};
 });

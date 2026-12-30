@@ -33,6 +33,9 @@ const cases = {
   freq: ["A\nB\nB\n", "2 × B\n1 × A"],
   bullets: [" A\n\n B ", "- A\n\n- B"],
   transcript: [srt, "Huế\nTháng ba"],
+  "check-subs": [srt, "Tổng số câu  1\nMốc bắt đầu lùi  0\nCâu chồng thời gian  0"],
+  "sort-subs": [vtt, expected],
+  "subs-csv": [srt, 'STT,Bắt đầu (ms),Kết thúc (ms),Thời lượng (ms),Lời thoại\r\n1,1200,2800,1600,"Huế\nTháng ba"'],
   "to-vtt": [srt, vtt],
   "to-srt": [vtt, expected],
   delay: [srt, expected.replace("01,200", "01,700").replace("02,800", "03,300")],
@@ -78,6 +81,57 @@ test("Offsets at a minute boundary and at zero", () => {
   assert.match(run("delay", srt.replace("02,800","59,900")), /00:01:00,400/);
   assert.match(run("advance","1\n00:00:00,000 --> 00:00:00,250\nHi"), /00:00:00,000 --> 00:00:00,001/);
 });
+test("Subtitle report refers to original positions and finds nested overlaps", () => {
+  const file = [
+    "WEBVTT", "NOTE ignored", "long\n00:01.000 --> 00:10.000\nA",
+    "7\n00:07.000 --> 00:08.500\nB", "7\n00:02.000 --> 00:03.000\nC",
+    "00:10.000 --> 00:11.000\nD"
+  ].join("\n\n");
+  assert.equal(run("check-subs", file), [
+    "Tổng số câu  4", "Mốc bắt đầu lùi  1", "Câu chồng thời gian  2",
+    "Câu 3 (00:00:02.000) bắt đầu trước câu 2.",
+    "Câu 3 (00:00:02.000) chồng 1000 ms với câu 1.",
+    "Câu 2 (00:00:07.000) chồng 1500 ms với câu 1."
+  ].join("\n"));
+});
+test("Touching cues are allowed and a simultaneous cue is reported just once", () => {
+  const file = ["00:01.000 --> 00:03.000\nA", "00:01.000 --> 00:04.000\nB",
+    "00:02.999 --> 00:04.001\nC", "00:04.001 --> 00:05.000\nD"].join("\n\n");
+  const report = run("check-subs", file);
+  assert.match(report, /Mốc bắt đầu lùi  0\nCâu chồng thời gian  2/);
+  assert.match(report, /chồng 2000 ms với câu 1/);
+  assert.match(report, /chồng 1001 ms với câu 2/);
+});
+test("Stable chronological order preserves Vietnamese combining marks, lines and times", () => {
+  const file = "\uFEFF" + [
+    "20\n01:00:00,001 --> 01:00:01,010\nKết thúc",
+    "11\n00:59:59,002 --> 01:00:00,000\nHuế\nTháng ba".normalize("NFD"),
+    "11\n00:59:59,002 --> 00:59:59,010\nĐà Nẵng"
+  ].join("\n\n").replace(/\n/g, "\r\n");
+  const [last, first, second] = fmt.readSubs(file);
+  const sorted = run("sort-subs", file);
+  assert.deepEqual(fmt.readSubs(sorted), [first, second, last]);
+  assert.equal(run("to-srt", run("to-vtt", sorted)), sorted);
+  assert.equal(run("sort-subs", sorted), sorted);
+  assert.equal(run("renumber", file), run("to-srt", file));
+  assert.deepEqual(fmt.readSubs(run("renumber", file)), [last, first, second]);
+});
+test("Subtitle CSV keeps multiline dialogue together and escapes formulas", () => {
+  const file = 'WEBVTT\n\n00:02.000 --> 00:03.005 align:start\n"Chào, Huế!"\nHẹn gặp lại.' +
+    '\n\n00:01.999 --> 00:02.000\n=1+1';
+  const data = fmt.readCsv(run("subs-csv", file));
+  assert.equal(data.length, 2);
+  assert.equal(data[0]["Lời thoại"], '"Chào, Huế!"\nHẹn gặp lại.');
+  assert.equal(data[0]["Thời lượng (ms)"], "1005");
+  assert.equal(data[1]["Lời thoại"], "'=1+1");
+  assert.equal(data[1]["Thời lượng (ms)"], "1");
+});
+test("Timing tools reject missing separators and invalid durations", () => {
+  for (const id of ["check-subs", "sort-subs", "subs-csv"]) {
+    assert.throws(() => run(id, srt + "\n" + srt), /dòng trống/);
+    assert.throws(() => run(id, srt.replace("02,800", "01,000")), /kết thúc/);
+  }
+});
 test("A missing cue separator cannot silently swallow the next timecode", () => {
   assert.throws(() => run("transcript", srt + "\n" + srt), /dòng trống/);
   assert.equal(run("transcript", srt + "\n\n" + srt), "Huế\nTháng ba\nHuế\nTháng ba");
@@ -93,6 +147,8 @@ test("CLI reads UTF-8 from stdin and exits on malformed input", () => {
     return spawnSync(process.execPath, [path.join(__dirname, "../cli.js"),id], {input, encoding:"utf8"});
   }
   assert.equal(cli("slug","Đường về nhà").stdout,"duong-ve-nha");
+  for (const id of ["check-subs", "sort-subs", "subs-csv"])
+    assert.equal(cli(id, vtt).stdout, run(id, vtt));
   assert.equal(cli("--list","").stdout.trim().split("\n").length, tools.length);
   assert.equal(cli("compact","{").status,1);
   assert.equal(cli("other","").status,2);
