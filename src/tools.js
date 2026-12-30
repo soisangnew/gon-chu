@@ -1,9 +1,9 @@
 (function (root, build) {
-  if (typeof module !== "undefined" && module.exports) module.exports = build(require("./formats.js"));
-  else root.GonChu = build(root.GonChuFormats);
-})(globalThis, function (fmt) {
+  if (typeof module !== "undefined" && module.exports) module.exports = build(require("./formats.js"), require("./subtitles.js"));
+  else root.GonChu = build(root.GonChuFormats, root.GonChuSubtitles);
+})(globalThis, function (fmt, subs) {
   "use strict";
-  const groups = ["Làm sạch", "Tiếng Việt", "Dòng chữ", "Phụ đề", "Dữ liệu"];
+  const groups = ["Làm sạch", "Tiếng Việt", "Dòng chữ", "Phụ đề", "Dữ liệu", "Biên tập phụ đề"];
   const examples = {
     intro: "  Hôm nay   trời   đẹp ,  mình đi dạo nhé !\n\n  Cà phê  sữa đá   ở   Sài Gòn .  \n  Một buổi sáng   thật nhẹ nhàng . ",
     vi: "Đà Nẵng & Hội An • Mùa hè 2026\nĐường đến bán đảo Sơn Trà",
@@ -11,6 +11,11 @@
     numbered: "1. Xem bản nháp\n2. Sửa tiêu đề\n3. Gửi bài viết",
     subs: "7\n00:00:01,000 --> 00:00:03,500\nMột ngày ở Huế\n\n9\n00:00:04,000 --> 00:00:06,500\nSông Hương đón nắng sớm.",
     timing: "1\n00:00:03,000 --> 00:00:05,000\nỞ bến đò.\n\n2\n00:00:01,000 --> 00:00:03,250\nHẹn gặp nhau ở đâu?",
+    long: "1\n00:00:01,000 --> 00:00:02,200\n<i>Chuyến tàu đầu tiên trong ngày</i> đang đến gần nhà ga nhỏ phía bên kia sông.",
+    duplicate: "1\n00:00:01,000 --> 00:00:02,000\nXin chào!\n\n2\n00:00:01,000 --> 00:00:02,000\nXin chào!",
+    subsJson: '[{"start":1200,"end":3800,"text":"Đường về nhà"}]',
+    subsCsv: "Bắt đầu (ms),Kết thúc (ms),Lời thoại\n1200,3800,Đường về nhà",
+    jsonl: '{"tên":"Cam","số lượng":4}\n{"tên":"Bưởi","số lượng":2}',
     vtt: "WEBVTT\n\n00:01.000 --> 00:03.000\nXin chào Huế!\n\n00:04.000 --> 00:06.500\nBắt đầu chuyến đi nhé.",
     csv: 'tên,số lượng,ghi chú\nCam,4,"ngọt, mọng nước"\nBưởi,2,quả nhỏ',
     json: '[{"tên":"Cam","số lượng":4},{"tên":"Bưởi","số lượng":2}]',
@@ -28,9 +33,26 @@
     try { return JSON.parse(s); }
     catch { throw new Error("JSON chưa hợp lệ. Kiểm tra dấu phẩy, dấu ngoặc và dấu nháy kép."); }
   }
+  function toJsonLines(s) {
+    const data = json(s);
+    if (!Array.isArray(data) || !data.length) throw new Error("Cần một mảng JSON có ít nhất một phần tử.");
+    return data.map(item => JSON.stringify(item)).join("\n");
+  }
+  function fromJsonLines(s) {
+    const data = [];
+    const lines = rows(s.replace(/^\uFEFF/, ""));
+    for (const [i, line] of lines.entries()) {
+      if (!line.trim()) continue;
+      try { data.push(JSON.parse(line)); }
+      catch { throw new Error("JSON không hợp lệ ở dòng " + (i + 1) + "."); }
+    }
+    if (!data.length) throw new Error("Cần ít nhất một dòng JSON.");
+    return JSON.stringify(data, null, 2);
+  }
   const tools = [];
-  function add(group, id, name, desc, run, sample, ext = "txt") {
-    tools.push({group: groups[group], id, name, desc, run, example: examples[sample || ["intro", "vi", "lines", "subs", "json"][group]], ext});
+  function add(group, id, name, desc, run, sample, ext = "txt", option) {
+    tools.push({group: groups[group], id, name, desc, run, option,
+      example: examples[sample || ["intro", "vi", "lines", "subs", "json", "subs"][group]], ext});
   }
 
   add(0, "space", "Dọn khoảng trắng", "Xóa khoảng trắng thừa ở đầu, cuối và giữa các từ. Giữ nguyên ngắt dòng.",
@@ -83,6 +105,10 @@
   add(3, "check-subs", "Kiểm tra thời gian phụ đề", "Tìm mốc bắt đầu lùi và câu chồng thời gian. Số câu tính theo vị trí trong tệp gốc, từ 1.", fmt.checkSubs, "timing");
   add(3, "sort-subs", "Sắp xếp phụ đề", "Xếp theo thời gian bắt đầu và đánh số lại từ 1. Giữ nguyên thời gian từng câu. Xuất SRT.", sub("sorted-srt"), "timing", "srt");
   add(3, "subs-csv", "Xuất phụ đề sang CSV", "Mỗi câu một hàng, gồm số thứ tự, mốc bắt đầu, kết thúc, thời lượng (ms) và lời thoại.", fmt.subsCsv, "subs", "csv");
+  add(3, "csv-subs", "Nhập phụ đề từ CSV", "Đọc cột Bắt đầu (ms), Kết thúc (ms) và Lời thoại theo thứ tự các hàng. Xuất SRT.", fmt.csvSubs, "subsCsv", "srt");
+  add(3, "subs-json", "Xuất phụ đề sang JSON", "Lưu từng câu với start, end tính bằng mili giây và text là lời thoại.",
+    s => JSON.stringify(fmt.readSubs(s), null, 2), "subs", "json");
+  add(3, "json-subs", "Nhập phụ đề từ JSON", "Chuyển mảng các câu có start, end (ms) và text thành SRT.", s => fmt.writeSubs(json(s)), "subsJson", "srt");
   add(3, "to-vtt", "Chuyển SRT sang VTT", "Xuất WebVTT cơ bản từ phụ đề SRT.", sub("vtt"), "subs", "vtt");
   add(3, "to-srt", "Chuyển VTT sang SRT", "Chuyển nội dung và thời gian sang SRT, bỏ định vị và kiểu WebVTT.", sub("srt"), "vtt", "srt");
   add(3, "delay", "Hiện muộn 0,5 giây", "Cộng 500 ms cho mỗi mốc thời gian, xuất SRT.", sub("srt", 500), "subs", "srt");
@@ -91,6 +117,8 @@
 
   add(4, "pretty", "Định dạng JSON", "Căn lề bằng hai dấu cách cho mỗi cấp.", s => JSON.stringify(json(s), null, 2), "json", "json");
   add(4, "compact", "Thu gọn JSON", "Đưa JSON hợp lệ về một dòng duy nhất.", s => JSON.stringify(json(s)), "json", "json");
+  add(4, "json-jsonl", "Chuyển JSON sang JSONL", "Tách từng phần tử trong mảng JSON thành một dòng riêng.", toJsonLines, "json", "jsonl");
+  add(4, "jsonl-json", "Chuyển JSONL sang JSON", "Gộp mỗi dòng JSON thành một phần tử của mảng. Bỏ qua dòng trống.", fromJsonLines, "jsonl", "json");
   add(4, "csv-json", "Chuyển CSV sang JSON", "Dùng dòng đầu làm tiêu đề cột, giữ giá trị từng ô dưới dạng chuỗi.", s => JSON.stringify(fmt.readCsv(s), null, 2), "csv", "json");
   add(4, "json-csv", "Chuyển JSON sang CSV", "Tạo bảng từ một mảng đối tượng. Thêm nháy đơn trước chuỗi dễ bị hiểu là công thức.",
     s => fmt.writeCsv(json(s)), "json", "csv");
@@ -105,10 +133,34 @@
       "Đoạn  " + (s.trim() ? s.trim().split(/\n(?:[ \t]*\n)+/).length : 0)].join("\n");
   }, "intro");
 
-  function run(id, input) {
+  add(5, "shift-subs", "Dịch thời gian tùy chỉnh", "Số âm để hiện sớm hơn, số dương để hiện muộn hơn. Dừng nếu có câu lùi trước giây 0.",
+    subs.shift, "subs", "srt", {label: "Độ dịch (ms)", min: -86400000, max: 86400000, value: 750});
+  add(5, "scale-subs", "Đồng bộ theo tốc độ video", "Nhập tốc độ video mới. Ví dụ, 125% tương ứng phát nhanh gấp 1,25 lần. Mốc 0 giữ nguyên.",
+    subs.scale, "subs", "srt", {label: "Tốc độ (%)", min: 10, max: 1000, value: 125});
+  add(5, "trim-overlaps", "Thu ngắn câu chồng thời gian", "Cắt đuôi câu trước đến lúc câu sau bắt đầu nếu phần chồng nằm trong giới hạn. Giữ câu đồng thời hoặc lồng nhau.",
+    subs.trimOverlaps, "timing", "srt", {label: "Chồng tối đa (ms)", min: 1, max: 10000, value: 250});
+  add(5, "gaps", "Tìm khoảng trống phụ đề", "Liệt kê khoảng giữa các câu khi không có phụ đề trên màn hình. Không phân tích âm thanh.",
+    subs.gaps, "subs", "txt", {label: "Khoảng tối thiểu (ms)", min: 1, max: 86400000, value: 500});
+  add(5, "reading-speed", "Kiểm tra tốc độ đọc", "Tìm câu có nhiều ký tự mỗi giây hơn ngưỡng đã chọn. Tính cả khoảng cách giữa các từ, bỏ thẻ định dạng.",
+    subs.readingSpeed, "long", "txt", {label: "Ký tự mỗi giây", min: 1, max: 200, value: 17});
+  add(5, "wrap-subs", "Ngắt dòng phụ đề", "Xuống dòng ở khoảng trắng, giữ ngắt dòng gốc. Từ dài hơn giới hạn vẫn được giữ trọn.",
+    subs.wrap, "long", "srt", {label: "Ký tự mỗi dòng", min: 1, max: 200, value: 36});
+  add(5, "unique-subs", "Lọc câu phụ đề trùng", "Giữ bản đầu nếu lời thoại và cả hai mốc thời gian cùng trùng nhau.", subs.unique, "duplicate", "srt");
+  add(5, "strip-tags", "Bỏ thẻ định dạng phụ đề", "Bỏ thẻ định dạng thông dụng và mốc bên trong lời thoại. Giữ thời gian của câu và xuất SRT.", subs.stripTags, "long", "srt");
+
+  function readOption(tool, value) {
+    const opt = tool.option;
+    if (opt) {
+      if (value === undefined) value = opt.value;
+      if (!/^[+-]?\d+$/.test(String(value)) || +value < opt.min || +value > opt.max)
+        throw new Error(opt.label + " cần là số nguyên từ " + opt.min + " đến " + opt.max + ".");
+      return Number(value);
+    } else if (value !== undefined) throw new Error("Công cụ này không nhận tham số tùy chỉnh.");
+  }
+  function run(id, input, value) {
     const tool = tools.find(t => t.id === id);
     if (!tool) throw new Error("Không tìm thấy công cụ " + id + ".");
-    return tool.run(String(input).replace(/\r\n?/g, "\n"));
+    return tool.run(String(input).replace(/\r\n?/g, "\n"), readOption(tool, value));
   }
-  return {tools, run, groups, fold};
+  return {tools, run, groups, fold, readOption};
 });

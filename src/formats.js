@@ -49,6 +49,8 @@
     });
   }
 
+  const formula = /^(?:\s*[=+@-]|[\t\r\n])/;
+
   function writeCsv(rows) {
     if (!Array.isArray(rows) || !rows.length || rows.some(x => !x || typeof x !== "object" || Array.isArray(x)))
       throw new Error("Cần mảng JSON có ít nhất một đối tượng.");
@@ -60,7 +62,7 @@
     function quote(value) {
       let s = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
       // Avoid interpreting untrusted spreadsheet cells as formulas.
-      if (typeof value === "string" && /^(?:\s*[=+@-]|[\t\r\n])/.test(s)) s = "'" + s;
+      if (typeof value === "string" && formula.test(s)) s = "'" + s;
       return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
     }
     const lines = [headers.map(quote).join(",")];
@@ -80,10 +82,10 @@
     return [two(n / 3600000), two(n / 60000 % 60), two(n / 1000 % 60)].join(":") +
       (vtt ? "." : ",") + String(n % 1000).padStart(3, "0");
   }
+  const timingLine = /^((?:\d{2,}):\d{2}(?::\d{2})?[.,]\d{3})\s*-->\s*((?:\d{2,}):\d{2}(?::\d{2})?[.,]\d{3})(?:\s+.*)?$/;
   function readSubs(text) {
     const blocks = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim().split(/\n(?:[ \t]*\n)+/);
     const cues = [];
-    const line = /^((?:\d{2,}):\d{2}(?::\d{2})?[.,]\d{3})\s*-->\s*((?:\d{2,}):\d{2}(?::\d{2})?[.,]\d{3})(?:\s+.*)?$/;
     for (let i = 0; i < blocks.length; i++) {
       const lines = blocks[i].split("\n");
       if (/^(NOTE|STYLE|REGION)(?:\s|$)/.test(lines[0])) continue;
@@ -92,11 +94,11 @@
         lines.shift();
       }
       if (!lines[0]?.includes("-->")) lines.shift();
-      const match = line.exec((lines.shift() || "").trim());
+      const match = timingLine.exec((lines.shift() || "").trim());
       if (!match || !lines.join("").trim())
         throw new Error("Kiểm tra nội dung và thời gian ở khối phụ đề " + (i + 1) + ".");
       // A second timing line must not silently become dialogue.
-      if (lines.some(part => line.test(part.trim())))
+      if (lines.some(part => timingLine.test(part.trim())))
         throw new Error("Có hai mốc thời gian trong khối " + (i + 1) + ". Thêm một dòng trống giữa hai câu phụ đề.");
       const start = toMs(match[1]), end = toMs(match[2]);
       if (end <= start) throw new Error("Thời gian kết thúc phải sau thời gian bắt đầu ở khối " + (i + 1) + ".");
@@ -134,20 +136,54 @@
   function subsCsv(text) {
     return writeCsv(readSubs(text).map((cue, i) => ({
       "STT": i + 1, "Bắt đầu (ms)": cue.start, "Kết thúc (ms)": cue.end,
-      "Thời lượng (ms)": cue.end - cue.start, "Lời thoại": cue.text
+      "Thời lượng (ms)": cue.end - cue.start, "Lời thoại": cue.text.replace(/^'/, "''")
     })));
+  }
+
+  function csvSubs(text) {
+    const rows = readCsv(text);
+    const time = (s, i) => {
+      if (typeof s !== "string" || !/^\d+$/.test(s.trim()))
+        throw new Error("Cần mốc thời gian nguyên theo ms ở bản ghi " + (i + 1) + ".");
+      return Number(s);
+    };
+    return writeSubs(rows.map((row, i) => {
+      if (!["Bắt đầu (ms)", "Kết thúc (ms)", "Lời thoại"].every(k => Object.hasOwn(row, k)))
+        throw new Error("CSV cần ba cột Bắt đầu (ms), Kết thúc (ms) và Lời thoại.");
+      const value = row["Lời thoại"];
+      // Reverse exactly one prefix added by subsCsv or the spreadsheet formula guard.
+      const escaped = value.startsWith("'") && (value.startsWith("''") || formula.test(value.slice(1)));
+      return {start: time(row["Bắt đầu (ms)"], i), end: time(row["Kết thúc (ms)"], i),
+        text: escaped ? value.slice(1) : value};
+    }));
+  }
+
+  function plainText(s) {
+    return s.replace(/<\/?(?:b|i|u|font|v|c|lang|ruby|rt)(?:[ .][^>]*)?>/gi, "")
+      .replace(/<(?:\d{2,}:)?\d{2}:\d{2}\.\d{3}>/g, "");
   }
 
   function convertSubs(text, kind, offset = 0) {
     const cues = readSubs(text);
-    if (kind === "txt") return cues.map(c => c.text.replace(/<\/?(?:b|i|u|font|v|c|lang|ruby|rt)(?:[ .][^>]*)?>/gi, "")).join("\n");
+    if (kind === "txt") return cues.map(c => plainText(c.text)).join("\n");
     if (kind === "sorted-srt") cues.sort(byStart);
-    const vtt = kind === "vtt";
+    return writeSubs(cues, kind === "vtt", offset);
+  }
+  function writeSubs(cues, vtt = false, offset = 0) {
+    if (!Array.isArray(cues) || !cues.length)
+      throw new Error("Cần ít nhất một câu phụ đề.");
     return (vtt ? "WEBVTT\n\n" : "") + cues.map((cue, i) => {
+      if (!Number.isSafeInteger(cue?.start) || !Number.isSafeInteger(cue.end) ||
+          cue.start < 0 || cue.end <= cue.start)
+        throw new Error("Kiểm tra thời gian bắt đầu và kết thúc ở câu " + (i + 1) + " (ms).");
+      const value = typeof cue.text === "string" ? cue.text.replace(/\r\n?/g, "\n") : "";
+      if (value.split("\n").some(s => !s.trim() || timingLine.test(s.trim())))
+        throw new Error("Câu " + (i + 1) + " cần lời thoại, không chứa dòng trống hoặc một mốc phụ đề khác.");
       const start = Math.max(0, cue.start + offset);
       const end = Math.max(start + 1, cue.end + offset);
-      return (vtt ? "" : (i + 1) + "\n") + stamp(start, vtt) + " --> " + stamp(end, vtt) + "\n" + cue.text;
+      if (end >= 360_000_000_000) throw new Error("Mốc ở câu " + (i + 1) + " vượt 99.999 giờ.");
+      return (vtt ? "" : (i + 1) + "\n") + stamp(start, vtt) + " --> " + stamp(end, vtt) + "\n" + value;
     }).join("\n\n") + "\n";
   }
-  return {readCsv, writeCsv, readSubs, convertSubs, checkSubs, subsCsv};
+  return {readCsv, writeCsv, readSubs, writeSubs, convertSubs, checkSubs, subsCsv, csvSubs, plainText, stamp};
 });

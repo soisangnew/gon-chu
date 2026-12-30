@@ -3,6 +3,7 @@
   const {tools, run, fold, groups} = globalThis.GonChu;
   const el = id => document.getElementById(id);
   const input = el("source"), output = el("result"), search = el("query"), mobile = el("mobile");
+  const optionInput = el("value"), settings = new Map();
   let active = tools.find(t => t.id === location.hash.slice(1)) || tools[0];
   let previous = null, raw = "", revision = 0, timer;
   const limit = 2 * 1024 * 1024;
@@ -21,7 +22,7 @@
       if (input.value) {
         if (input.value.length > limit || new Blob([input.value]).size > limit)
           throw new Error("Nội dung vượt quá 2 MiB. Hãy chia thành các phần nhỏ hơn.");
-        raw = run(active.id, input.value);
+        raw = run(active.id, input.value, active.option ? optionInput.value : undefined);
         if (!raw) status("Không tìm thấy nội dung phù hợp.");
       }
     } catch (error) {
@@ -36,6 +37,15 @@
   }
   function choose(tool) {
     active = tool;
+    const option = tool.option;
+    el("options").hidden = !option;
+    if (option) {
+      el("option-name").textContent = option.label;
+      el("range").textContent = "Từ " + option.min.toLocaleString("vi") + " đến " + option.max.toLocaleString("vi");
+      optionInput.min = String(option.min);
+      optionInput.max = String(option.max);
+      optionInput.value = settings.get(tool.id) ?? String(option.value);
+    }
     mobile.value = tool.id;
     document.title = tool.name + " · Gọn Chữ";
     el("heading").textContent = tool.name;
@@ -48,7 +58,7 @@
     refresh();
   }
   function replace(value) {
-    previous = {text: input.value, tool: active};
+    previous = {text: input.value, tool: active, value: optionInput.value};
     input.value = value;
     refresh();
   }
@@ -101,6 +111,14 @@
     status("Đang xử lý…");
     timer = setTimeout(refresh, 180);
   };
+  optionInput.oninput = () => {
+    settings.set(active.id, optionInput.value);
+    input.oninput();
+  };
+  el("reset").onclick = () => {
+    optionInput.value = String(active.option.value);
+    optionInput.oninput();
+  };
   el("sample").onclick = () => replace(active.example);
   el("clear").onclick = () => { replace(""); input.focus(); };
   el("reuse").onclick = () => { if (raw) replace(raw); };
@@ -109,6 +127,7 @@
     const state = previous;
     previous = null;
     input.value = state.text;
+    if (state.tool.option) settings.set(state.tool.id, state.value);
     choose(state.tool);
   };
   el("open").onclick = () => el("file").click();

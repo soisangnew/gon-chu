@@ -15,8 +15,8 @@ Dùng dữ liệu giả thay cho địa chỉ thật, thông tin khách hàng, n
 ## Sửa mã và kiểm tra
 
 1. Tạo nhánh riêng cho thay đổi. Dùng Node.js 20 trở lên.
-2. Giữ các phép xử lý văn bản trong `src/tools.js`. Đặt logic đọc và ghi định dạng trong `src/formats.js`. Mã tương tác với giao diện nằm ở `app.js`.
-3. Thêm một ví dụ tối thiểu trong `test/tools.test.js`. Nếu sửa giao diện, kiểm tra thêm trong `test/offline.test.js`.
+2. Đăng ký công cụ và tùy chọn trong `src/tools.js`. Đặt logic đọc và ghi định dạng trong `src/formats.js`, xử lý thời gian và lời thoại trong `src/subtitles.js`. Mã tương tác với giao diện nằm ở `app.js`.
+3. Thêm một ví dụ tối thiểu trong `test/tools.test.js`. Kiểm tra các tình huống phụ đề trong `test/subtitles.test.js` và giao diện trong `test/offline.test.js`.
 4. Chạy `node --test` và `node build.js`. Mở `dist/Gon-Chu.html` khi không kết nối mạng. Thử cả dữ liệu hợp lệ và một ví dụ gây lỗi.
 5. Gửi pull request mô tả vấn đề, thay đổi và cách bạn đã thử. Không đưa thư mục `dist` hoặc tệp người dùng vào mã nguồn.
 

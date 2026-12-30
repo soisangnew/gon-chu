@@ -36,6 +36,9 @@ const cases = {
   "check-subs": [srt, "Tổng số câu  1\nMốc bắt đầu lùi  0\nCâu chồng thời gian  0"],
   "sort-subs": [vtt, expected],
   "subs-csv": [srt, 'STT,Bắt đầu (ms),Kết thúc (ms),Thời lượng (ms),Lời thoại\r\n1,1200,2800,1600,"Huế\nTháng ba"'],
+  "csv-subs": ['Bắt đầu (ms),Kết thúc (ms),Lời thoại\n1200,2800,"Huế\nTháng ba"', expected],
+  "subs-json": [srt, '[\n  {\n    "start": 1200,\n    "end": 2800,\n    "text": "Huế\\nTháng ba"\n  }\n]'],
+  "json-subs": ['[{"start":1200,"end":2800,"text":"Huế\\nTháng ba"}]', expected],
   "to-vtt": [srt, vtt],
   "to-srt": [vtt, expected],
   delay: [srt, expected.replace("01,200", "01,700").replace("02,800", "03,300")],
@@ -43,11 +46,21 @@ const cases = {
   renumber: [srt, expected],
   pretty: ['{"a":1}', '{\n  "a": 1\n}'],
   compact: ['[ 2, "a b" ]', '[2,"a b"]'],
+  "json-jsonl": ['[{"a":"Đà Nẵng"},false]', '{"a":"Đà Nẵng"}\nfalse'],
+  "jsonl-json": ['"Đà Nẵng"\nfalse\n', '[\n  "Đà Nẵng",\n  false\n]'],
   "csv-json": ["mã\n004", '[\n  {\n    "mã": "004"\n  }\n]'],
   "json-csv": ['[{"a":2},{"b":"c,d"}]', 'a,b\r\n2,\r\n,"c,d"'],
   urls: ["https://example.org, https://example.org.", "https://example.org"],
   emails: ["thao+1@example.org thao+1@example.org", "thao+1@example.org"],
-  stats: ["👩‍💻 e\u0301", "Ký tự  3\nTừ  2\nDòng  1\nĐoạn  1"]
+  stats: ["👩‍💻 e\u0301", "Ký tự  3\nTừ  2\nDòng  1\nĐoạn  1"],
+  "shift-subs": [vtt, "1\n00:00:01,950 --> 00:00:03,550\nHuế\nTháng ba\n"],
+  "scale-subs": [srt, "1\n00:00:00,960 --> 00:00:02,240\nHuế\nTháng ba\n"],
+  "trim-overlaps": [srt, expected],
+  gaps: [srt, "Khoảng trống từ 500 ms  0"],
+  "reading-speed": [vtt, "Câu vượt 17 ký tự/giây  0 / 1"],
+  "wrap-subs": [vtt, expected],
+  "unique-subs": [srt + "\n\n" + srt, expected],
+  "strip-tags": [srt.replace("Huế", "<i>Huế</i>"), expected]
 };
 test("All tools are unique and have examples", () => {
   assert.deepEqual(tools.map(t => t.id), Object.keys(cases));

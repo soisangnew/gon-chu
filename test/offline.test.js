@@ -34,7 +34,7 @@ function start(html) {
     document, location: {hash: ""}, Option: class {}, Blob, TextDecoder, clearTimeout, setTimeout
   });
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 3);
+  assert.equal(scripts.length, 4);
   for (const code of scripts) vm.runInContext(code[1], context, {timeout: 3000});
   return els;
 }
@@ -44,7 +44,7 @@ test("Standalone build runs offline on the test DOM", async () => {
   const html = fs.readFileSync(path.join(base, "dist/Gon-Chu.html"), "utf8");
   assert.doesNotMatch(html, /<script src|<link rel="stylesheet"/);
   const ui = start(html);
-  assert.equal(ui.tools.querySelectorAll("button").length, 37);
+  assert.equal(ui.tools.querySelectorAll("button").length, 50);
   assert.equal(ui.copy.disabled, true);
   ui.sample.onclick();
   assert.ok(ui.result.value.startsWith("Hôm nay trời đẹp"));
@@ -95,4 +95,33 @@ test("Standalone build runs offline on the test DOM", async () => {
   assert.match(ui.status.textContent, /khối phụ đề/);
   assert.equal(ui.download.disabled, true);
   assert.equal(ui.result.value, "");
+
+  const choose = id => {ui.mobile.value = id; ui.mobile.onchange();};
+  choose("shift-subs");
+  ui.sample.onclick();
+  assert.equal(ui.options.hidden, false);
+  assert.equal(ui.value.value, "750");
+  ui.value.value = "-250";
+  ui.value.oninput();
+  assert.match(ui.result.value, /00:00:00,750/);
+  const shifted = ui.result.value;
+  ui.reuse.onclick();
+  choose("scale-subs");
+  assert.equal(ui.value.value, "125");
+  ui.undo.onclick();
+  assert.equal(ui.result.value, shifted);
+  assert.equal(ui.value.value, "-250");
+  ui.value.value = "";
+  ui.value.oninput();
+  assert.equal(ui.download.disabled, true);
+  assert.equal(ui.result.value, "");
+  ui.reset.onclick();
+  assert.match(ui.result.value, /00:00:01,750/);
+  choose("subs-csv");
+  assert.equal(ui.options.hidden, true);
+  ui.reuse.onclick();
+  choose("csv-subs");
+  assert.match(ui.result.value, /00:00:01,000 --> 00:00:03,500\nMột ngày ở Huế/);
+  assert.equal(ui.extension.textContent, ".srt");
+  assert.equal(ui.download.disabled, false);
 });
